@@ -1,0 +1,192 @@
+name: Deep Customer Diagnosis
+description: >
+  Full dialectical diagnosis: research → problems → causes →
+  verification → claims → challenges → verdict.
+  Uses adversarial claim/antithesis pattern to ensure
+  only data-backed conclusions survive.
+
+inputs:
+  customer_id:
+    type: string
+    required: true
+  deployment_url:
+    type: string
+    required: true
+
+workspace: ./.orchestrator-run/${{ run_id }}
+
+agent:
+  adapter:
+    name: claude-code
+
+defaults:
+  max_turns: 20
+  max_budget_usd: 10.00
+
+steps:
+  # ── Phase 1: Parallel Research ──────────────────────────────
+  - id: research
+    parallel:
+      - id: o11y
+        prompt: |
+          Run observability diagnosis for customer ${{ inputs.customer_id }}.
+          Summarize all anomalies, errors, and warnings.
+        output: o11y.md
+
+      - id: page-analysis
+        prompt: |
+          Visit ${{ inputs.deployment_url }} and analyze:
+          - Page structure and framework
+          - Client-side errors
+          - Performance metrics
+          - Network waterfall
+        output: page-analysis.md
+
+      - id: billing
+        prompt: |
+          Analyze billing for customer ${{ inputs.customer_id }}.
+          Summarize plan, usage, limits, overages, and anomalies.
+        output: billing.md
+
+  # ── Phase 2: Consolidate ────────────────────────────────────
+  - id: consolidate
+    prompt: |
+      Consolidate these research documents into a single
+      cohesive research summary. Preserve all data points
+      and specific values. Do not editorialize.
+    input:
+      - o11y.md
+      - page-analysis.md
+      - billing.md
+    output: research.md
+
+  # ── Phase 3: Extract Problems ───────────────────────────────
+  - id: extract-problems
+    prompt: |
+      Extract and list all distinct problems from this research.
+      Each problem should be self-contained with enough context
+      to investigate independently.
+    input: research.md
+    output: problems.md
+    output_schema:
+      type: object
+      properties:
+        problems:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              title: { type: string }
+              description: { type: string }
+              severity: { type: string, enum: [critical, high, medium, low] }
+            required: [id, title, description, severity]
+      required: [problems]
+
+  # ── Phase 4: Find Causes (fan-out) ─────────────────────────
+  - id: find-causes
+    for_each:
+      source: problems.md
+      items: problems
+      as: problem
+    parallel: true
+    prompt: |
+      List all possible causes for this problem:
+
+      **${{ problem.title }}**
+      ${{ problem.description }}
+    output: causes/
+
+  # ── Phase 5: Merge Causes ──────────────────────────────────
+  - id: merge-causes
+    prompt: |
+      Merge all cause files into a single deduplicated list.
+      Group related causes. Preserve original problem references.
+    input: causes/*.md
+    output: causes.md
+    output_schema:
+      type: object
+      properties:
+        causes:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              cause: { type: string }
+              problem_ids: { type: array, items: { type: string } }
+              confidence: { type: string, enum: [high, medium, low] }
+            required: [id, cause, problem_ids]
+      required: [causes]
+
+  # ── Phase 6: Verify Causes with Data ───────────────────────
+  - id: verify-causes
+    for_each:
+      source: causes.md
+      items: causes
+      as: cause
+    parallel: true
+    prompt: |
+      Run observability queries to verify whether this cause
+      is responsible for the associated problems.
+      Back every claim with specific data points.
+
+      Cause: ${{ cause.cause }}
+      Related problems: ${{ cause.problem_ids }}
+    max_turns: 30
+    output: cause-data/
+
+  # ── Phase 7: Compile Claims ────────────────────────────────
+  - id: compile-claims
+    prompt: |
+      Compile all verified cause data into data-backed claims.
+      Each claim must reference specific data points.
+      Discard causes that could not be verified.
+    input: cause-data/*.md
+    output: claims.md
+    output_schema:
+      type: object
+      properties:
+        claims:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              claim: { type: string }
+              evidence: { type: array, items: { type: string } }
+              problem_ids: { type: array, items: { type: string } }
+            required: [id, claim, evidence]
+      required: [claims]
+
+  # ── Phase 8: Challenge Claims (dialectical) ────────────────
+  - id: challenge-claims
+    for_each:
+      source: claims.md
+      items: claims
+      as: claim
+    parallel: true
+    prompt: |
+      I believe the following claim is NOT true.
+      Find evidence with observability data for why this
+      claim is wrong. Try hard to disprove it.
+
+      Claim: "${{ claim.claim }}"
+      Evidence for: ${{ claim.evidence }}
+    max_turns: 30
+    output: antithesis/
+
+  # ── Phase 9: Final Verdict ─────────────────────────────────
+  - id: verdict
+    prompt: |
+      Compare each claim against its antithesis.
+      For each claim determine: CONFIRMED, REFUTED, or INCONCLUSIVE.
+
+      Produce a final, data-backed diagnosis with:
+      1. Root causes (confirmed claims only)
+      2. Recommended actions
+      3. Claims that need further investigation
+    input:
+      - claims.md
+      - antithesis/*.md
+    output: verdict.md
