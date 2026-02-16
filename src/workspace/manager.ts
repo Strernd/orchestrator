@@ -4,6 +4,11 @@ import { randomBytes } from "node:crypto";
 import type { WorkflowDefinition, RunMetadata } from "../types.js";
 import { interpolate } from "../parser/interpolate.js";
 
+interface CreateWorkspaceOptions {
+  compiledWorkflowYaml?: string;
+  workflowSourcePath?: string;
+}
+
 /**
  * Create a new run workspace and return its absolute path.
  */
@@ -11,7 +16,8 @@ export async function createWorkspace(
   workflow: WorkflowDefinition,
   workflowFilePath: string,
   inputs: Record<string, string | number | boolean>,
-  runId: string
+  runId: string,
+  options: CreateWorkspaceOptions = {}
 ): Promise<string> {
   // Interpolate workspace path
   const workspacePath = interpolate(workflow.workspace, {
@@ -24,8 +30,16 @@ export async function createWorkspace(
   const metaDir = join(workspacePath, "_meta", "steps");
   await mkdir(metaDir, { recursive: true });
 
-  // Copy workflow file to _meta
-  await cp(workflowFilePath, join(workspacePath, "_meta", "workflow.yaml"));
+  // Persist canonical workflow YAML used for execution
+  if (options.compiledWorkflowYaml !== undefined) {
+    await writeFile(
+      join(workspacePath, "_meta", "workflow.yaml"),
+      options.compiledWorkflowYaml,
+      "utf-8"
+    );
+  } else {
+    await cp(workflowFilePath, join(workspacePath, "_meta", "workflow.yaml"));
+  }
 
   // Write inputs
   await writeFile(
@@ -37,7 +51,7 @@ export async function createWorkspace(
   const runMeta: RunMetadata = {
     runId,
     workflowName: workflow.name,
-    workflowFile: workflowFilePath,
+    workflowFile: options.workflowSourcePath ?? workflowFilePath,
     inputs,
     startedAt: new Date().toISOString(),
     status: "running",

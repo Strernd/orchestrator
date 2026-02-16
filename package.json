@@ -27,7 +27,8 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "orchestrate": "./bin/orchestrate.js"
+    "orchestrate": "./bin/orchestrate.js",
+    "orchestrator": "./bin/orchestrator.js"
   },
   "files": [
     "dist",
