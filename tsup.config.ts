@@ -9,4 +9,5 @@ export default defineConfig({
   target: "node20",
   outDir: "dist",
   splitting: true,
+  external: ["typescript"],
 });

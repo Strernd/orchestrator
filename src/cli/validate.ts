@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import type { Command } from "commander";
 import chalk from "chalk";
-import { parseWorkflowFile } from "../parser/parse.js";
+import { loadWorkflowDefinition } from "./workflow-loader.js";
 
 export function registerValidateCommand(program: Command): void {
   program
@@ -9,7 +9,18 @@ export function registerValidateCommand(program: Command): void {
     .description("Validate a workflow file without running it")
     .action(async (workflowPath: string) => {
       const absPath = resolve(workflowPath);
-      const { workflow, errors } = await parseWorkflowFile(absPath);
+
+      let workflowLoadResult: Awaited<ReturnType<typeof loadWorkflowDefinition>>;
+      try {
+        workflowLoadResult = await loadWorkflowDefinition(absPath);
+      } catch (error) {
+        console.error(chalk.red("\n  Validation failed:\n"));
+        console.error(chalk.red(`    ${(error as Error).message}`));
+        console.error();
+        process.exit(1);
+      }
+
+      const { workflow, errors } = workflowLoadResult;
 
       if (errors.length > 0) {
         console.error(chalk.red("\n  Validation failed:\n"));

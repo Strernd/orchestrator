@@ -50,6 +50,22 @@ Print final output directly:
 orchestrate run workflows/sonnet-quick-sanity.yaml --print-output
 ```
 
+## TypeScript DSL
+
+Author workflows in TypeScript and either run directly or compile to YAML:
+
+```bash
+# Run directly (no pre-compilation step)
+orchestrate run workflows/my-workflow.ts
+orchestrate validate workflows/my-workflow.ts
+
+# Or compile to YAML
+orchestrator compile workflows/my-workflow.ts --out workflows/my-workflow.yaml
+# alias: orchestrate compile ...
+```
+
+See `docs/typescript-dsl.md` for authoring and migration examples.
+
 ## Agent Runtime Configuration
 
 Workflows can define either `agent.command` or `agent.adapter`.

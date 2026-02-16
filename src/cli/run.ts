@@ -2,7 +2,6 @@ import { resolve } from "node:path";
 import { readdir, readFile } from "node:fs/promises";
 import { Command, InvalidArgumentError } from "commander";
 import chalk from "chalk";
-import { parseWorkflowFile } from "../parser/parse.js";
 import { createWorkspace, generateRunId } from "../workspace/manager.js";
 import { runWorkflow } from "../executor/runner.js";
 import { TerminalReporter } from "../output/reporter.js";
@@ -10,6 +9,7 @@ import {
   normalizePrintOutputOption,
   resolvePrintOutput,
 } from "./print-output.js";
+import { loadWorkflowDefinition } from "./workflow-loader.js";
 import type { RunContext, RunMetadata } from "../types.js";
 
 export function registerRunCommand(program: Command): void {
@@ -49,8 +49,17 @@ export function registerRunCommand(program: Command): void {
     .action(async (workflowPath: string, options) => {
       const absPath = resolve(workflowPath);
 
-      // Parse and validate
-      const { workflow, errors } = await parseWorkflowFile(absPath);
+      let workflowLoadResult: Awaited<ReturnType<typeof loadWorkflowDefinition>>;
+      try {
+        workflowLoadResult = await loadWorkflowDefinition(absPath);
+      } catch (error) {
+        console.error(chalk.red("\n  Workflow load failed:\n"));
+        console.error(chalk.red(`    ${(error as Error).message}`));
+        console.error();
+        process.exit(1);
+      }
+
+      const { workflow, errors, compiledYaml } = workflowLoadResult;
       if (errors.length > 0) {
         console.error(chalk.red("\n  Workflow validation failed:\n"));
         for (const err of errors) {
@@ -105,7 +114,11 @@ export function registerRunCommand(program: Command): void {
           workflow,
           absPath,
           inputs,
-          runId
+          runId,
+          {
+            compiledWorkflowYaml: compiledYaml,
+            workflowSourcePath: absPath,
+          }
         );
       }
 
@@ -166,7 +179,7 @@ async function resolveResumeWorkspace(
   }
 
   // Find the base directory from the workspace template
-  // e.g., "./.orchestrator-run/${{ run_id }}" → "./.orchestrator-run"
+  // e.g., "./.orchestrator-run/${{ run_id }}" -> "./.orchestrator-run"
   const baseDir = workspaceTemplate.replace(/\/\$\{\{.*\}\}.*$/, "");
   const absBaseDir = resolve(baseDir);
 

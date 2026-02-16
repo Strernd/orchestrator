@@ -5,6 +5,7 @@ import { registerValidateCommand } from "./validate.js";
 import { registerListCommand } from "./list.js";
 import { registerHistoryCommand } from "./history.js";
 import { registerInspectCommand } from "./inspect.js";
+import { registerCompileCommand } from "./compile.js";
 
 export function createCLI(): Command {
   const program = new Command();
@@ -17,6 +18,7 @@ export function createCLI(): Command {
   registerRunCommand(program);
   registerPlanCommand(program);
   registerValidateCommand(program);
+  registerCompileCommand(program);
   registerListCommand(program);
   registerHistoryCommand(program);
   registerInspectCommand(program);
